@@ -38,10 +38,21 @@ print('\nClass Distribution:')
 print('y_train:\n', y_train.value_counts(normalize=True))
 print('y_test:\n', y_test.value_counts(normalize=True))
 
+print('\nFirst 10 Training Data:')
+train_preview = X_train.head(10).copy()
+train_preview['Churn'] = y_train.iloc[:10].to_numpy()
+print(train_preview.to_string())
+
 clf = GaussianNB(priors=[0.5, 0.5])
 clf.fit(X_train, y_train)
 
 y_pred = clf.predict(X_test)
+
+print('\nFirst 10 Test Data with Classification Results:')
+test_preview = X_test.head(10).copy()
+test_preview['Actual Churn'] = y_test.iloc[:10].to_numpy()
+test_preview['Predicted Churn'] = y_pred[:10]
+print(test_preview.to_string())
 
 print('\nConfusion Matrix:')
 print(confusion_matrix(y_test, y_pred))
