@@ -3,12 +3,14 @@ import time
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     classification_report,
     confusion_matrix,
     f1_score,
     make_scorer,
     precision_score,
     recall_score,
+    roc_auc_score,
 )
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from xgboost import XGBClassifier
@@ -22,28 +24,28 @@ y_train = pd.read_csv(f'{DATA_DIR}/train_y.csv').squeeze().astype(int)
 y_test = pd.read_csv(f'{DATA_DIR}/test_y.csv').squeeze().astype(int)
 
 print('Model: XGBoost')
-print('\nProcessed data shapes:')
+print('\nUkuran data hasil preprocessing:')
 print('X_train:', X_train.shape, '| y_train:', y_train.shape)
 print('X_test :', X_test.shape, '| y_test :', y_test.shape)
-print('Features:', list(X_train.columns))
+print('Fitur:', list(X_train.columns))
 
 
 def print_class_counts(label, target):
     counts = target.value_counts().sort_index()
     total = len(target)
     print(f'\n{label}:')
-    print(f'  Total samples: {total}')
+    print(f'  Total sampel: {total}')
     for class_value, count in counts.items():
         percentage = count / total * 100
-        print(f'  Class {class_value}: {count} ({percentage:.2f}%)')
+        print(f'  Kelas {class_value}: {count} ({percentage:.2f}%)')
 
 
 all_y = pd.concat([y_train, y_test])
-print_class_counts('Number of samples per class - Entire processed dataset', all_y)
-print_class_counts('Number of samples per class - Training set (70%)', y_train)
-print_class_counts('Number of samples per class - Test set (30%)', y_test)
+print_class_counts('Jumlah sampel per kelas - Seluruh data hasil preprocessing', all_y)
+print_class_counts('Jumlah sampel per kelas - Data latih (70%)', y_train)
+print_class_counts('Jumlah sampel per kelas - Data uji (30%)', y_test)
 
-print('\nScoring metric for cross-validation: F1-score (pos_label=1)')
+print('\nMetrik penilaian untuk cross-validation: F1-score (pos_label=1)')
 
 neg_count = int((y_train == 0).sum())
 pos_count = int((y_train == 1).sum())
@@ -67,9 +69,9 @@ xgb_model = XGBClassifier(
 cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
 scorer = make_scorer(f1_score, pos_label=1, zero_division=0)
 
-print('\nGrid configurations:', len(param_grid['n_estimators']) * len(param_grid['max_depth']) * len(param_grid['learning_rate']) * len(param_grid['scale_pos_weight']))
+print('\nJumlah konfigurasi grid:', len(param_grid['n_estimators']) * len(param_grid['max_depth']) * len(param_grid['learning_rate']) * len(param_grid['scale_pos_weight']))
 print(f'StratifiedKFold: n_splits=5, shuffle=True, random_state={RANDOM_STATE}')
-print(f'scale_pos_weight balanced value: {balanced_scale_pos_weight}')
+print(f'Nilai scale_pos_weight seimbang: {balanced_scale_pos_weight}')
 
 grid_search = GridSearchCV(
     estimator=xgb_model,
@@ -81,11 +83,11 @@ grid_search = GridSearchCV(
     n_jobs=1,
 )
 
-print('\nStarting hyperparameter tuning...')
+print('\nMemulai tuning hyperparameter...')
 tuning_start = time.time()
 grid_search.fit(X_train, y_train)
 tuning_seconds = time.time() - tuning_start
-print(f'Tuning completed in {tuning_seconds:.2f} seconds')
+print(f'Tuning selesai dalam {tuning_seconds:.2f} detik')
 
 results_df = pd.DataFrame(grid_search.cv_results_)
 summary_columns = [
@@ -106,34 +108,40 @@ summary_df = summary_df.rename(columns={
     'param_max_depth': 'max_depth',
     'param_learning_rate': 'learning_rate',
     'param_scale_pos_weight': 'scale_pos_weight',
-    'mean_train_score': 'train_f1_mean',
-    'std_train_score': 'train_f1_std',
-    'mean_test_score': 'cv_f1_mean',
-    'std_test_score': 'cv_f1_std',
-    'rank_test_score': 'rank',
-    'mean_fit_time': 'fit_seconds_mean',
+    'mean_train_score': 'rata2_f1_latih',
+    'std_train_score': 'std_f1_latih',
+    'mean_test_score': 'rata2_f1_cv',
+    'std_test_score': 'std_f1_cv',
+    'rank_test_score': 'peringkat',
+    'mean_fit_time': 'rata2_detik_fit',
 })
-summary_df = summary_df.sort_values('rank').reset_index(drop=True)
-print('\nPerformance of every grid configuration (sorted by CV F1 rank):')
+summary_df = summary_df.sort_values('peringkat').reset_index(drop=True)
+print('\nPerforma setiap konfigurasi grid (diurutkan berdasarkan peringkat F1 CV):')
 print(summary_df.to_string(index=False, float_format=lambda value: f'{value:.4f}'))
 
-print('\nBest grid configuration:')
+print('\nKonfigurasi grid terbaik:')
 for param_name, param_value in grid_search.best_params_.items():
     print(f'  {param_name}: {param_value}')
-print(f'  Best mean CV F1: {grid_search.best_score_:.4f}')
-print(f'  CV F1 std: {results_df.loc[grid_search.best_index_, "std_test_score"]:.4f}')
+print(f'  Rata-rata F1 CV terbaik: {grid_search.best_score_:.4f}')
+print(f'  Std F1 CV: {results_df.loc[grid_search.best_index_, "std_test_score"]:.4f}')
 
 best_model = grid_search.best_estimator_
 y_pred = best_model.predict(X_test)
+y_proba = best_model.predict_proba(X_test)[:, 1]
 
-print('\nConfusion Matrix (best configuration, 30% test set):')
+print('\nConfusion Matrix (konfigurasi terbaik, data uji 30%):')
 print(confusion_matrix(y_test, y_pred, labels=[0, 1]))
 
-print('\nClassification Report (best configuration, 30% test set):')
+print('\nClassification Report (konfigurasi terbaik, data uji 30%):')
 print(classification_report(y_test, y_pred, zero_division=0))
 
-print('Performance Metrics (best configuration, 30% test set):')
+print('Performance Metrics (konfigurasi terbaik, data uji 30%):')
 print(f'Accuracy : {accuracy_score(y_test, y_pred):.4f}')
 print(f'Precision: {precision_score(y_test, y_pred, pos_label=1, zero_division=0):.4f}')
 print(f'Recall   : {recall_score(y_test, y_pred, pos_label=1, zero_division=0):.4f}')
 print(f'F1-Score : {f1_score(y_test, y_pred, pos_label=1, zero_division=0):.4f}')
+
+print('\nMetrik Berbasis Probabilitas (konfigurasi terbaik, data uji 30%):')
+print(f'ROC-AUC : {roc_auc_score(y_test, y_proba):.4f}')
+print(f'PR-AUC  : {average_precision_score(y_test, y_proba):.4f}')
+print(f'Baseline PR-AUC (proporsi positif): {y_test.mean():.4f}')
