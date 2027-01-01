@@ -3,14 +3,12 @@ import time
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
-    average_precision_score,
     classification_report,
     confusion_matrix,
     f1_score,
     make_scorer,
     precision_score,
     recall_score,
-    roc_auc_score,
 )
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from xgboost import XGBClassifier
@@ -127,7 +125,6 @@ print(f'  Std F1 CV: {results_df.loc[grid_search.best_index_, "std_test_score"]:
 
 best_model = grid_search.best_estimator_
 y_pred = best_model.predict(X_test)
-y_proba = best_model.predict_proba(X_test)[:, 1]
 
 print('\nConfusion Matrix (konfigurasi terbaik, data uji 30%):')
 print(confusion_matrix(y_test, y_pred, labels=[0, 1]))
@@ -140,8 +137,3 @@ print(f'Accuracy : {accuracy_score(y_test, y_pred):.4f}')
 print(f'Precision: {precision_score(y_test, y_pred, pos_label=1, zero_division=0):.4f}')
 print(f'Recall   : {recall_score(y_test, y_pred, pos_label=1, zero_division=0):.4f}')
 print(f'F1-Score : {f1_score(y_test, y_pred, pos_label=1, zero_division=0):.4f}')
-
-print('\nMetrik Berbasis Probabilitas (konfigurasi terbaik, data uji 30%):')
-print(f'ROC-AUC : {roc_auc_score(y_test, y_proba):.4f}')
-print(f'PR-AUC  : {average_precision_score(y_test, y_proba):.4f}')
-print(f'Baseline PR-AUC (proporsi positif): {y_test.mean():.4f}')
