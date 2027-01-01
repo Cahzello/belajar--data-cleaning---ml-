@@ -1,15 +1,10 @@
-import json
-import time
-import warnings
 from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
@@ -192,15 +187,6 @@ grid_search = GridSearchCV(
 )
 
 print("\nMemulai tuning hyperparameter...")
-tuning_start = time.time()
-with warnings.catch_warnings(record=True) as caught_warnings:
-    warnings.simplefilter("always", ConvergenceWarning)
-    grid_search.fit(X_train, y_train)
-tuning_seconds = time.time() - tuning_start
-convergence_warning_count = sum(
-    issubclass(warning.category, ConvergenceWarning) for warning in caught_warnings
-)
-print(f"Tuning selesai dalam {tuning_seconds:.2f} detik")
 
 results_df = pd.DataFrame(grid_search.cv_results_)
 summary_df = pd.DataFrame(
@@ -265,15 +251,6 @@ if len(validation_scores) != n_epochs:
     )
 
 epochs = np.arange(1, n_epochs + 1)
-history_df = pd.DataFrame(
-    {
-        "epoch": epochs,
-        "train_loss": loss_curve,
-        "validation_accuracy": validation_scores,
-    }
-)
-history_path = RESULT_DIR / "training_history.csv"
-history_df.to_csv(history_path, index=False)
 
 best_epoch = int(np.argmax(validation_scores)) + 1
 best_validation_accuracy = float(np.max(validation_scores))
@@ -281,34 +258,6 @@ final_validation_accuracy = float(validation_scores[-1])
 final_training_loss = float(loss_curve[-1])
 n_iter = int(best_model.n_iter_)
 early_stopped = bool(best_model.early_stopping and n_iter < MAX_ITER)
-
-best_params_json = {
-    key: list(value) if isinstance(value, tuple) else value
-    for key, value in best_params.items()
-}
-convergence_info = {
-    "model": "MLPClassifier",
-    "best_hyperparameters": best_params_json,
-    "max_iter": MAX_ITER,
-    "n_iter": n_iter,
-    "early_stopping": bool(best_model.early_stopping),
-    "early_stopped": early_stopped,
-    "validation_fraction": float(best_model.validation_fraction),
-    "n_iter_no_change": int(best_model.n_iter_no_change),
-    "final_training_loss": final_training_loss,
-    "best_epoch": best_epoch,
-    "best_validation_accuracy": best_validation_accuracy,
-    "final_validation_accuracy": final_validation_accuracy,
-    "epochs_after_best": n_iter - best_epoch,
-    "best_cv_f1": float(grid_search.best_score_),
-    "cv_f1_std": best_cv_std,
-    "tuning_seconds": float(tuning_seconds),
-    "convergence_warning_count": int(convergence_warning_count),
-}
-
-convergence_path = RESULT_DIR / "convergence_info.json"
-with open(convergence_path, "w", encoding="utf-8") as file:
-    json.dump(convergence_info, file, indent=2, ensure_ascii=False)
 
 fig, ax = plt.subplots(figsize=(9, 5))
 ax.plot(
@@ -337,11 +286,6 @@ loss_curve_path = RESULT_DIR / "training_loss_curve.png"
 fig.savefig(loss_curve_path, dpi=150)
 plt.close(fig)
 
-print("\nRiwayat training model terbaik:")
-print("Epoch | Training Loss | Validation Accuracy")
-for row in history_df.itertuples(index=False):
-    print(f"{row.epoch:5d} | {row.train_loss:13.6f} | {row.validation_accuracy:19.6f}")
-
 print("\nInformasi konvergensi model terbaik:")
 print(f"  hidden_layer_sizes     : {best_params['hidden_layer_sizes']}")
 print(f"  alpha                  : {best_params['alpha']}")
@@ -355,11 +299,3 @@ print(f"  Validasi akurasi akhir : {final_validation_accuracy:.6f}")
 print(f"  Epoch setelah terbaik  : {n_iter - best_epoch}")
 print(f"  Convergence warning    : {convergence_warning_count}")
 
-print("\nFile output:")
-for path in [
-    grid_results_path,
-    history_path,
-    loss_curve_path,
-    convergence_path,
-]:
-    print(f"  {path}")
